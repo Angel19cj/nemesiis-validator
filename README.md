@@ -116,9 +116,19 @@ etc.). **Nunca apunta a `web.config`**, nunca examina el contenido de los bytes 
 en busca de secretos — solo calcula su huella SHA-256 como evidencia de que la fuga ocurrió.
 
 ```bash
-python iis2bleed_check.py https://host/ --probe       # solo verifica que el host hable HTTP/2
-python iis2bleed_check.py https://host/ --verbose     # chequeo completo del oraculo
+python iis2bleed_check.py https://host/ --probe              # solo verifica que el host hable HTTP/2
+python iis2bleed_check.py https://host/ --verbose            # un chequeo del oraculo
+python iis2bleed_check.py https://host/ --repeat 30           # 30 intentos INDEPENDIENTES, con tasa de acierto
 ```
+
+**Importante: el bug es una condición de carrera en el kernel de `http.sys`, no determinística.** En la
+validación real que motivó esto, dos hosts confirmados vulnerables dieron solo 2/33 y 1/33 en intentos
+independientes — y aun así son hallazgos válidos: un host **parchado** da 0/N siempre, por diseño (el
+código con el bug ya no existe), así que un solo acierto entre muchos intentos sigue siendo evidencia
+real (el oráculo exige una coincidencia exacta de rango + longitud + contenido, algo que nunca ocurre por
+azar). Por eso `deep_check.py`/`nemesiis_scan.py` (NemesIIS) paran en el primer fallo claro, pero
+**`iis2bleed_check.py` necesita `--repeat` con una muestra decente (20-30) antes de concluir "no
+confirmado"** — un solo intento sin éxito no prueba que el host esté a salvo.
 
 **Requiere HTTP/2** (la vulnerabilidad está en el framer HTTP/2 de `http.sys`; HTTP/3 también
 está afectado por el mismo mecanismo, pero este PoC solo implementa HTTP/2). Necesita

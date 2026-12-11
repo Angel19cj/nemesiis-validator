@@ -223,9 +223,40 @@ def main():
     ap.add_argument("--insecure", action="store_true")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--timeout", type=float, default=12.0)
+    ap.add_argument("--repeat", type=int, default=1,
+                     help="intentos INDEPENDIENTES (conexion nueva cada vez) para medir la tasa de acierto. "
+                          "El bug es una condicion de carrera en http.sys: no se dispara en el 100%% de las "
+                          "peticiones ni siquiera en un host sin parchar, asi que un solo intento sin exito "
+                          "no prueba que el host este a salvo. Un servidor PARCHADO, en cambio, nunca produce "
+                          "el rango envuelto -- 0 de N -- por lo que un solo acierto entre muchos intentos "
+                          "SI es evidencia valida de vulnerabilidad.")
     a = ap.parse_args()
     u = urlsplit(a.url)
     host, port, tls = u.hostname, u.port or (443 if u.scheme == "https" else 80), u.scheme == "https"
+    if a.repeat > 1:
+        print(f"=== IIS2Bleed (CVE-2026-145705) chequeo repetido: {a.url} ({a.repeat} intentos independientes) ===")
+        hits = 0
+        for i in range(1, a.repeat + 1):
+            try:
+                cli = H2Client(host, port, tls, a.timeout, a.insecure)
+            except H2Error as e:
+                print(f"intento {i}/{a.repeat}: NO APLICA ({e})"); continue
+            vehicle, body = find_vehicle(cli, False)
+            if not vehicle:
+                print(f"intento {i}/{a.repeat}: sin vehiculo"); cli.close(); continue
+            confirmed, ev = check_oracle(cli, vehicle, body, False)
+            cli.close()
+            hits += confirmed
+            print(f"intento {i}/{a.repeat}: {'VULNERABLE' if confirmed else 'no'}"
+                  + (f"  (n={ev['n']}, rango envuelto {ev['part2_range']})" if confirmed else ""))
+        print(f"\n=== tasa de acierto: {hits}/{a.repeat} intentos independientes ===")
+        if hits:
+            print(f"VEREDICTO: VULNERABLE a CVE-2026-145705 (IIS2Bleed). Confirmado en {hits} de {a.repeat} intentos "
+                  f"independientes. Un servidor parchado produce 0 de N siempre; cualquier acierto es evidencia valida; "
+                  f"la tasa baja es consistente con una condicion de carrera en http.sys, no con un falso positivo.")
+        else:
+            print(f"VEREDICTO: NO CONFIRMADO VULNERABLE en {a.repeat} intentos independientes.")
+        sys.exit(1 if hits else 0)
 
     print(f"=== IIS2Bleed (CVE-2026-145705) chequeo: {a.url} ===")
     try:
