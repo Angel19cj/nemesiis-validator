@@ -1,0 +1,58 @@
+title: Suspicious Child Process of IIS Worker Process (w3wp.exe) - Post-Exploitation
+id: 5d2e7b84-1a3c-4f6e-9b8d-2c5a7e0f6d04
+status: stable
+description: |
+  w3wp.exe (the IIS worker process) spawning a command interpreter or
+  scripting host is abnormal for almost any ASP.NET application and is the
+  expected post-exploitation behaviour after NemesIIS (CVE-2026-142748) is
+  used to go beyond detection into command execution (e.g. the "exec"/"shell"
+  modes of public exploit tooling, which run
+  Diagnostics.Process.Start("cmd", ...) from the injected VB.NET). This is a
+  generic IIS-RCE indicator, not specific to one CVE, and should fire for any
+  web-shell or injected-code execution on an IIS box, which is exactly why it
+  belongs in a SOC's standing detection set rather than only during an
+  incident. Tune AppPool/application exclusions for any legitimate app that
+  is known to call cmd.exe (rare, and should be an explicit allow-list entry,
+  not a blanket exclusion of w3wp.exe).
+references:
+    - https://github.com/dinosn/CVE-2026-142748
+    - https://attack.mitre.org/techniques/T1505/003/
+author: Angel (validacion NemesIIS)
+date: 2026-12-11
+tags:
+    - attack.execution
+    - attack.t1059
+    - attack.persistence
+    - attack.t1505.003
+    - cve.2026.142748
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_parent:
+        ParentImage|endswith: '\w3wp.exe'
+    selection_child:
+        Image|endswith:
+            - '\cmd.exe'
+            - '\powershell.exe'
+            - '\pwsh.exe'
+            - '\cscript.exe'
+            - '\wscript.exe'
+            - '\mshta.exe'
+            - '\rundll32.exe'
+            - '\regsvr32.exe'
+            - '\certutil.exe'
+            - '\bitsadmin.exe'
+            - '\net.exe'
+            - '\net1.exe'
+            - '\whoami.exe'
+            - '\ipconfig.exe'
+            - '\nltest.exe'
+            - '\systeminfo.exe'
+            - '\tasklist.exe'
+    condition: selection_parent and selection_child
+falsepositives:
+    - A small number of legacy ASP.NET apps intentionally shell out
+      (e.g. to run a converter or report tool). Allow-list the specific
+      Image + CommandLine for those, do not disable the rule.
+level: high

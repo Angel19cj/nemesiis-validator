@@ -1,0 +1,36 @@
+title: NemesIIS - Cookieless Unicode Payload with WinSxS Traversal (Proxy/WAF/CDN logs)
+id: 9b1f4a77-2c6e-4e2d-9a3b-7f0d2c8b4e02
+status: stable
+description: |
+  Same detection as the IIS W3C version, for environments that log the
+  request URL through a reverse proxy, WAF or CDN in front of IIS (where the
+  field is usually named "url"/"uri"/"request" instead of IIS's cs-uri-stem).
+  Map the field name below ("url") to whatever your product calls the full
+  request path with query string: e.g. url (Zeek http.log, generic ECS
+  http.url.original), cs-uri (Squid), request_uri (nginx access.log acting
+  as a reverse proxy), uri (F5 ASM / BIG-IP), http.url (Cloudflare logs).
+references:
+    - https://github.com/dinosn/CVE-2026-142748
+    - https://nvd.nist.gov/vuln/detail/CVE-2026-142748
+author: Angel (validacion NemesIIS)
+date: 2026-12-11
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2026.142748
+logsource:
+    category: proxy
+detection:
+    selection_cookieless:
+        url|contains: '/(X('
+    selection_unicode_delims:
+        url|contains:
+            - '%E2%80%A8'
+            - '%E2%80%9C'
+            - '%E2%80%9D'
+    selection_winsxs:
+        url|contains: 'WinSxS'
+    condition: selection_cookieless and selection_unicode_delims and selection_winsxs
+falsepositives:
+    - None known.
+level: critical

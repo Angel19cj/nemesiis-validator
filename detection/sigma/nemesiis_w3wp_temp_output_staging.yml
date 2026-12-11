@@ -1,0 +1,42 @@
+title: IIS Worker Process Writing Short-Named Files Under %TEMP% (Command Output Staging)
+id: 8c4f1e30-7a5d-4b9e-8f1c-3e6b9d0a7e05
+status: experimental
+description: |
+  Public NemesIIS (CVE-2026-142748) exploit tooling that goes past detection
+  into command execution runs the attacker's command with stdout/stderr
+  redirected into short, randomly-named files under %TEMP% (patterns such as
+  "o<4 lowercase letters>" / "e<4 lowercase letters>" or "spl<6 hex>" /
+  "spe<6 hex>"), then issues a second request that reads those files back
+  with Response.WriteFile and relies on w3wp.exe's own IIS_IUSRS identity to
+  do it. w3wp.exe creating such files under the profile's Temp directory,
+  especially in pairs created seconds apart, is a strong hunting signal for
+  the command-execution stage of this (and similar) IIS RCE chains. This is
+  a hunting-grade rule (experimental/medium): legitimate ASP.NET session or
+  cache temp files exist, so review the exact filename and the process
+  identity (should be an IIS AppPool identity, not SYSTEM) before escalating.
+references:
+    - https://github.com/Ramikan/Nemesiis-exploit-code
+author: Angel (validacion NemesIIS)
+date: 2026-12-11
+tags:
+    - attack.execution
+    - attack.t1059
+    - attack.defense-evasion
+    - cve.2026.142748
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection_process:
+        Image|endswith: '\w3wp.exe'
+    selection_path:
+        TargetFilename|contains: '\AppData\Local\Temp\'
+    selection_name:
+        TargetFilename|re: '.*\\\\[oe][a-z]{4}$|.*\\\\sp[le][0-9a-f]{6}$'
+    condition: selection_process and selection_path and selection_name
+falsepositives:
+    - Legitimate short-lived ASP.NET temp artifacts that happen to match the
+      naming pattern. Confirm by checking whether a matching file was read
+      back by the same w3wp.exe seconds later (FileCreate immediately
+      followed by a read, no normal application logic in between).
+level: medium

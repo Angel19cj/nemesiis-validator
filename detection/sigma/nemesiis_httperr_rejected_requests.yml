@@ -1,0 +1,32 @@
+title: NemesIIS - Exploitation Attempt Rejected by IIS/http.sys (HTTPERR log)
+id: 3f8c0a19-6b2d-4a7e-8c0f-1d9a4e7b5c03
+status: stable
+description: |
+  On a patched build, IIS/http.sys rejects the NemesIIS exploitation request
+  before it ever reaches the W3C access log, and the attempt is only visible
+  in %SystemRoot%\System32\LogFiles\HTTPERR\htterr*.log. This rule flags any
+  httperr line that still carries the attack's unique markers (the cookieless
+  "/(X(" segment and "WinSxS") even though http.sys rejected it. Seeing this
+  on an environment that is believed to be patched is strong evidence of an
+  active, repeated exploitation attempt and should be triaged like any other
+  attack telemetry, not dismissed because the request "failed".
+references:
+    - https://github.com/offseq/nemesiis-check
+author: Angel (validacion NemesIIS)
+date: 2026-12-11
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2026.142748
+logsource:
+    product: windows
+    service: httperr
+    definition: 'Requires HTTPERR logging enabled (default) and ingestion of %SystemRoot%\System32\LogFiles\HTTPERR\*.log as free-text/keyword events.'
+detection:
+    keywords:
+        - '/(X('
+        - 'WinSxS'
+    condition: keywords
+falsepositives:
+    - None known; WinSxS is never a legitimate part of a request path.
+level: high

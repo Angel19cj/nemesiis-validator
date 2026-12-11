@@ -107,6 +107,12 @@ probó y reproducir manualmente el intento que resultó vulnerable. En `deep_che
 - La lista de carpetas WinSxS depende de la combinación Windows + .NET Framework instalada; una build no listada aquí no se puede confirmar con esta herramienta.
 - Este repositorio no incluye los módulos de ejecución de comandos / shell que existen en otros PoC públicos — por diseño, para quedarse en pura validación.
 
+## Detección (Sigma + YARA) para el SOC
+
+Reglas listas para producción, probadas de verdad (Sigma convertido a SPL/Lucene reales
+con pySigma; YARA compilado y corrido con yara-python contra una muestra real y contra
+código de webshell genérico): ver [`detection/`](detection/).
+
 ## Referencias
 
 - Vulnerabilidad: CVSS 9.8, RCE no autenticado en IIS + ASP.NET Framework. Corregida en las actualizaciones de .NET Framework del 08/12/2026 (MSRC).

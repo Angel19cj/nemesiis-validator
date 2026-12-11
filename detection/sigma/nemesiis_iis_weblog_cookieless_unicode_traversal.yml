@@ -1,0 +1,55 @@
+title: NemesIIS - Cookieless Unicode Payload with WinSxS Path Traversal (CVE-2026-142748)
+id: 7a3e6c2e-9d1b-4b3a-8f2a-5e1c9a6d1e01
+status: stable
+description: |
+  Detects the on-the-wire URL pattern used to exploit CVE-2026-142748 (NemesIIS):
+  an ASP.NET cookieless path segment "/(X(A))/" carrying a VB.NET payload
+  delimited by percent-encoded U+2028 LINE SEPARATOR (%E2%80%A8) and the
+  typographic quotes U+201C/U+201D (%E2%80%9C / %E2%80%9D), followed by a
+  "/..." traversal into "Windows/WinSxS/" to reach a WinSxS default.aspx (or
+  logon.aspx / RDP.aspx / files.aspx / Browser.aspx) and a final
+  "/..?\..\.." segment. Legitimate ASP.NET cookieless sessions use "(S(...))",
+  never carry U+2028/U+201C/U+201D in the path, and never reference WinSxS.
+  This exact byte pattern appears identically across every public PoC for
+  this CVE (dinosn, AabyssZG, IISniper, nuclei templates, etc.), which makes
+  it a very high-fidelity indicator independent of which WinSxS directory
+  the attacker targets.
+references:
+    - https://www.rapid7.com/blog/
+    - https://github.com/dinosn/CVE-2026-142748
+    - https://nvd.nist.gov/vuln/detail/CVE-2026-142748
+author: Angel (validacion NemesIIS)
+date: 2026-12-11
+tags:
+    - attack.initial-access
+    - attack.t1190
+    - cve.2026.142748
+logsource:
+    category: webserver
+    product: iis
+detection:
+    selection_cookieless:
+        cs-uri-stem|contains: '/(X('
+    selection_unicode_delims:
+        cs-uri-stem|contains:
+            - '%E2%80%A8'   # U+2028 line separator between injected VB.NET statements
+            - '%E2%80%9C'   # U+201C left double quotation mark
+            - '%E2%80%9D'   # U+201D right double quotation mark
+    selection_winsxs:
+        cs-uri-stem|contains: 'WinSxS'
+    selection_traversal:
+        cs-uri-stem|contains:
+            - '/...'
+            - '\..\..'
+    condition: selection_cookieless and selection_unicode_delims and selection_winsxs and selection_traversal
+fields:
+    - c-ip
+    - cs-uri-stem
+    - cs-uri-query
+    - sc-status
+    - cs-user-agent
+falsepositives:
+    - None known. The combination of a cookieless "(X(" segment, percent-encoded
+      U+2028/U+201C/U+201D, "WinSxS" and backslash traversal does not occur in
+      normal ASP.NET traffic.
+level: critical
