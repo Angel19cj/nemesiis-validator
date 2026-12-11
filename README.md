@@ -1,4 +1,4 @@
-# NemesIIS Validator — CVE-2026-142748
+# NemesIIS / IIS2Bleed Validator — CVE-2026-142748 y CVE-2026-145705
 
 **Detección, no explotación.** Un único GET con marcador inofensivo para confirmar si un IIS + ASP.NET Framework está expuesto a **NemesIIS (CVE-2026-142748)**, probando todas las rutas WinSxS conocidas combinadas de la comunidad. Sin ejecución de comandos, sin shell, sin payloads destructivos.
 
@@ -106,6 +106,28 @@ probó y reproducir manualmente el intento que resultó vulnerable. En `deep_che
 - Un WAF puede bloquear el patrón de la URL sin que el servidor esté parchado.
 - La lista de carpetas WinSxS depende de la combinación Windows + .NET Framework instalada; una build no listada aquí no se puede confirmar con esta herramienta.
 - Este repositorio no incluye los módulos de ejecución de comandos / shell que existen en otros PoC públicos — por diseño, para quedarse en pura validación.
+
+## IIS2Bleed (CVE-2026-145705)
+
+Implementación propia y mínima, no una copia de un PoC existente: confirma únicamente
+el **oráculo de fuga** (tier 1: sobre-lectura de heap vía `http.sys`/HTTP-2 multi-range),
+usando como "vehículo" un archivo estático público e inocuo (`favicon.ico`, `iisstart.png`,
+etc.). **Nunca apunta a `web.config`**, nunca examina el contenido de los bytes filtrados
+en busca de secretos — solo calcula su huella SHA-256 como evidencia de que la fuga ocurrió.
+
+```bash
+python iis2bleed_check.py https://host/ --probe       # solo verifica que el host hable HTTP/2
+python iis2bleed_check.py https://host/ --verbose     # chequeo completo del oraculo
+```
+
+**Requiere HTTP/2** (la vulnerabilidad está en el framer HTTP/2 de `http.sys`; HTTP/3 también
+está afectado por el mismo mecanismo, pero este PoC solo implementa HTTP/2). Necesita
+encontrar un archivo estático público de 4 KB–256 KB para usar de vehículo — si el sitio
+redirige todo (p. ej. un endpoint OWA/ActiveSync) y no expone ningún archivo estático
+servible directamente, el chequeo no puede ejecutarse y lo dice explícitamente
+(`NO SE PUDO PROBAR`), en vez de reportar un falso "no vulnerable".
+
+`pip install h2` es la única dependencia externa.
 
 ## Detección (Sigma + YARA) para el SOC
 
