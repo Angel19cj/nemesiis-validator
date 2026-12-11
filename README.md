@@ -20,7 +20,8 @@
 ```
 iis_discover.sh        Orquestador: subfinder -> huella curl (IIS/ASP.NET) -> NemesIIS
 nemesiis_scan.py        Escaneo rápido en lote (host/puerto), se detiene ante 2 rechazos seguidos
-deep_check.py            Chequeo DEFINITIVO: todas las variantes, sin parar, veredicto final + evidencia JSON
+deep_check.py            Chequeo DEFINITIVO (Python): todas las variantes, sin parar, veredicto + evidencia JSON
+curl_check.sh            Misma validación DEFINITIVA, pero solo con curl (sin Python) — marcador en cabecera X-Marker
 banner_vuln_check.py    Chequeo complementario por versión (nginx/OpenResty/PHP) sobre resultados ya escaneados
 vendor/dinosn_poc.py    PoC base (detección, sin exec) de github.com/dinosn/CVE-2026-142748, usado como motor
 vendor/winsxs_merged.txt   57 carpetas WinSxS + 9 páginas alternativas, combinadas de varios PoC públicos
@@ -59,6 +60,19 @@ python nemesiis_scan.py targets.txt resultados.jsonl
 ```bash
 python deep_check.py app.example.com 443 https
 ```
+
+### 3b. La misma validación definitiva, solo con curl (sin Python)
+
+Útil cuando solo se tiene `curl` a mano, o para reproducir manualmente una línea suelta
+(por ejemplo, para confirmar el hallazgo de otro analista con una sola carpeta WinSxS):
+
+```bash
+./curl_check.sh app.example.com https                              # recorre las 66 variantes
+./curl_check.sh app.example.com https x86_netfx4-...-f151494915932ca3   # una sola carpeta
+```
+
+El marcador va en la cabecera de respuesta `X-Marker` (en vez del cuerpo), así que sirve
+también para comprobar a mano una petición `curl` puntual que alguien más haya compartido.
 
 **Ejemplo ilustrativo — resultado vulnerable:**
 
