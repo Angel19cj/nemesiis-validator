@@ -40,6 +40,7 @@ def main():
     results = []
     vulnerable = None
     status_count = {}
+    conn_failures = 0  # timeouts / resets / "NO RESPONSE": NOT evidence of anything, just a failed attempt
     for i, (d, page) in enumerate(VEH, 1):
         nonce = uuid.uuid4().hex[:8]
         path = P.path_universal(d, nonce, page=page)
@@ -48,9 +49,14 @@ def main():
         try:
             resp = send(host, port, tls, req)
         except OSError as e:
-            print(f"[{i}/{len(VEH)}] {d[:55]:55} page={page:14} ERROR: {e}")
+            print(f"[{i}/{len(VEH)}] {d[:55]:55} page={page:14} ERROR (fallo de conexion, no es un rechazo): {e}")
+            conn_failures += 1
             continue
         head, _, body = resp.partition(b"\r\n\r\n")
+        if not head:
+            print(f"[{i}/{len(VEH)}] {d[:55]:55} page={page:14} -> NO RESPONSE (timeout en la respuesta, no es un rechazo)")
+            conn_failures += 1
+            continue
         if b"transfer-encoding: chunked" in head.lower(): body = P.dechunk(body)
         status = head.split(b"\r\n", 1)[0].decode("latin-1") if head else "NO RESPONSE"
         code = status.split(" ")[1] if " " in status else "?"
@@ -78,19 +84,33 @@ def main():
         results.append(rec)
     print("\n=== resumen de códigos HTTP ===")
     for c, n in sorted(status_count.items()): print(f"  {c}: {n}")
+    if conn_failures:
+        print(f"  fallos de conexion/timeout (sin respuesta, NO cuentan como rechazo): {conn_failures}/{len(VEH)}")
     out = HERE + f"/_res/deep_{host}.json"
     os.makedirs(HERE + "/_res", exist_ok=True)
     json.dump(dict(host=host, port=port, tls=tls, ts=time.strftime("%Y-%m-%d %H:%M:%S"),
-                    variants_tried=len(results), vulnerable=bool(vulnerable), hit=vulnerable, all=results),
+                    variants_tried=len(results), conn_failures=conn_failures,
+                    vulnerable=bool(vulnerable), hit=vulnerable, all=results),
                open(out, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     print(f"\nevidencia completa guardada en: {out}")
     if vulnerable:
         print(f"\nVEREDICTO: VULNERABLE a CVE-2026-142748 (NemesIIS). winsxs={vulnerable['winsxs']} page={vulnerable['page']}")
         print(f"Payload para reproducir:\n{vulnerable['request_curl']}")
         print(f"Marcador esperado en la respuesta: {vulnerable.get('marker') or vulnerable.get('header')}")
-    else:
-        print(f"\nVEREDICTO: NO CONFIRMADO VULNERABLE tras {len(results)}/{len(VEH)} variantes (ninguna devolvió el marcador).")
-    sys.exit(0 if not vulnerable else 1)
+        sys.exit(1)
+    if conn_failures == len(VEH):
+        print(f"\nVEREDICTO: INDETERMINADO. Las {len(VEH)} peticiones fallaron a nivel de conexion (timeout/reset), "
+              "ninguna llego a obtener una respuesta HTTP real. Esto NO es evidencia de que el host este a salvo: "
+              "puede deberse a un WAF/IPS bloqueando la IP de origen, inestabilidad del servidor, o filtrado de red. "
+              "Repetir desde otra red/IP, o con una herramienta como curl desde una maquina distinta, antes de "
+              "concluir nada.")
+        sys.exit(3)
+    if conn_failures:
+        print(f"\nAVISO: {conn_failures}/{len(VEH)} intentos fallaron por timeout/conexion y no cuentan en el "
+              f"veredicto; solo {len(results)} variantes obtuvieron una respuesta HTTP real.")
+    print(f"\nVEREDICTO: NO CONFIRMADO VULNERABLE tras {len(results)}/{len(VEH)} variantes con respuesta real "
+          f"(ninguna devolvió el marcador).")
+    sys.exit(0)
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")
