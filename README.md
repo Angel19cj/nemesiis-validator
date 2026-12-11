@@ -84,6 +84,15 @@ también para comprobar a mano una petición `curl` puntual que alguien más hay
 
 > Las capturas de arriba son **datos de ejemplo** (`example.com`), no corresponden a ningún activo real.
 
+### Ver el payload usado en cada intento
+
+Las tres herramientas de chequeo (`deep_check.py`, `nemesiis_scan.py`, `curl_check.sh`)
+imprimen, para cada carpeta WinSxS probada, el `GET` o el comando `curl` exacto que se
+envió — no solo el veredicto — para que puedas confirmar con tus propios ojos qué se
+probó y reproducir manualmente el intento que resultó vulnerable. En `deep_check.py` y
+`nemesiis_scan.py`, esa misma petición también queda guardada en el JSON de evidencia
+(`request_path` / `request_curl`), junto con la cabecera y el cuerpo de la respuesta.
+
 ### Cómo leer el veredicto
 
 - **`VULNERABLE`**: alguna variante devolvió el marcador `NEMESIIS-RCE:<hostname>` o la cabecera `X-NemesIIS`. Confirmado.

