@@ -1,0 +1,95 @@
+# NemesIIS Validator — CVE-2026-142748
+
+**Detección, no explotación.** Un único GET con marcador inofensivo para confirmar si un IIS + ASP.NET Framework está expuesto a **NemesIIS (CVE-2026-142748)**, probando todas las rutas WinSxS conocidas combinadas de la comunidad. Sin ejecución de comandos, sin shell, sin payloads destructivos.
+
+![Flujo de validación](images/arquitectura.png)
+
+> ⚠️ **Solo para pruebas autorizadas.** Úsalo únicamente contra activos que tengas permiso explícito de evaluar.
+
+## ¿Qué hace y qué NO hace?
+
+| Hace | No hace |
+|---|---|
+| Envía una ruta cookieless `/(X(A))/...` que hace que ASP.NET compile una página del sistema (WinSxS) | Ejecutar comandos del sistema operativo |
+| Busca un marcador de texto inofensivo (`NEMESIIS-RCE:<hostname>`) o una cabecera (`X-NemesIIS`) | Abrir una shell interactiva |
+| Prueba **66 variantes** de carpeta/página conocidas, sin detenerse en el primer rechazo | Modificar, borrar o persistir nada en el servidor |
+| Da un veredicto explícito: `VULNERABLE` / `NO CONFIRMADO` | Adivinar: si no hay marcador, no se afirma vulnerabilidad |
+
+## Componentes
+
+```
+iis_discover.sh        Orquestador: subfinder -> huella curl (IIS/ASP.NET) -> NemesIIS
+nemesiis_scan.py        Escaneo rápido en lote (host/puerto), se detiene ante 2 rechazos seguidos
+deep_check.py            Chequeo DEFINITIVO: todas las variantes, sin parar, veredicto final + evidencia JSON
+banner_vuln_check.py    Chequeo complementario por versión (nginx/OpenResty/PHP) sobre resultados ya escaneados
+vendor/dinosn_poc.py    PoC base (detección, sin exec) de github.com/dinosn/CVE-2026-142748, usado como motor
+vendor/winsxs_merged.txt   57 carpetas WinSxS + 9 páginas alternativas, combinadas de varios PoC públicos
+```
+
+## Instalación
+
+```bash
+# 1) subfinder (descubrimiento de subdominios)
+#    https://github.com/projectdiscovery/subfinder/releases
+# 2) curl (ya suele venir instalado)
+# 3) Python 3.8+ (solo librería estándar)
+```
+
+## Uso
+
+### 1. Descubrir y probar todo un dominio de un solo golpe
+
+```bash
+./iis_discover.sh example.com www.example.com
+# o:  ./iis_discover.sh -f dominios.txt
+```
+
+![iis_discover.sh](images/iis_discover.png)
+
+Esto: enumera subdominios → les hace huella con `curl` (busca `Server: Microsoft-IIS`, `X-Powered-By: ASP.NET`, cookies de sesión ASP.NET) → corre `nemesiis_scan.py` solo sobre los que parecen IIS.
+
+### 2. Chequeo rápido en lote (host:puerto por línea)
+
+```bash
+python nemesiis_scan.py targets.txt resultados.jsonl
+```
+
+### 3. Chequeo definitivo de un solo activo (todas las 66 variantes, sin atajos)
+
+```bash
+python deep_check.py app.example.com 443 https
+```
+
+**Ejemplo ilustrativo — resultado vulnerable:**
+
+![vulnerable](images/flujo_vulnerable.png)
+
+**Ejemplo ilustrativo — resultado no confirmado (parchado o filtrado):**
+
+![no vulnerable](images/flujo_no_vulnerable.png)
+
+> Las capturas de arriba son **datos de ejemplo** (`example.com`), no corresponden a ningún activo real.
+
+### Cómo leer el veredicto
+
+- **`VULNERABLE`**: alguna variante devolvió el marcador `NEMESIIS-RCE:<hostname>` o la cabecera `X-NemesIIS`. Confirmado.
+- **`NO CONFIRMADO VULNERABLE`**: ninguna variante dio el marcador. Puede ser porque está parchado, porque hay un WAF/proxy filtrando, o porque la carpeta WinSxS exacta de ese servidor no está en la lista. **No es prueba de que esté a salvo**, solo de que este método no lo confirmó.
+- Si **todas** las variantes devuelven el mismo código/cuerpo (p. ej. 66× `400 Bad Request` idéntico), es señal fuerte de build parcheada o de un filtro genérico anterior al paso vulnerable.
+- Si el código varía entre variantes (algunas 404, alguna 500 "tarda" ~0.3s+), puede indicar que la página compiló pero el inyectado no corrió (p. ej. el sitio usa C# por defecto en vez de VB.NET) — revisar manualmente.
+
+## Limitaciones
+
+- Backports de distribución (Windows Update/ESU, imágenes corregidas) pueden corregir sin cambiar la versión visible.
+- Un WAF puede bloquear el patrón de la URL sin que el servidor esté parchado.
+- La lista de carpetas WinSxS depende de la combinación Windows + .NET Framework instalada; una build no listada aquí no se puede confirmar con esta herramienta.
+- Este repositorio no incluye los módulos de ejecución de comandos / shell que existen en otros PoC públicos — por diseño, para quedarse en pura validación.
+
+## Referencias
+
+- Vulnerabilidad: CVSS 9.8, RCE no autenticado en IIS + ASP.NET Framework. Corregida en las actualizaciones de .NET Framework del 08/12/2026 (MSRC).
+- PoC base: [dinosn/CVE-2026-142748](https://github.com/dinosn/CVE-2026-142748)
+- Listas WinSxS combinadas de los PoC públicos de la comunidad (AabyssZG, ynsmroztas/IISniper, SimsekBerk, tijldeneut, entre otros).
+
+## Licencia / uso
+
+Publicado para investigación y pruebas de seguridad **autorizadas**. No se otorga permiso para usarlo contra sistemas sin autorización explícita del propietario.
