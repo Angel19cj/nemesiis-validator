@@ -59,7 +59,12 @@ python nemesiis_scan.py targets.txt resultados.jsonl
 
 ```bash
 python deep_check.py app.example.com 443 https
+python deep_check.py app.example.com 443 https --waf   # alterna mayus/minus en "Windows/WinSxS"
 ```
+
+`--waf` ayuda a distinguir "parchado de verdad" de "un WAF bloqueando por coincidencia literal
+del string 'WinSxS'": si el chequeo normal da rechazo uniforme en las 66 variantes pero `--waf`
+sí dispara el marcador, el host no estaba parchado — era un WAF de firmas, no el fix real.
 
 ### 3b. La misma validación definitiva, solo con curl (sin Python)
 
