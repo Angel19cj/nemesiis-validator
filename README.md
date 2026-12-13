@@ -20,8 +20,12 @@ pip install h2                                              # para iis2bleed_che
 # 2) descubrir subdominios, identificar los que son IIS/ASP.NET, y correr NemesIIS en cada uno
 ./iis_discover.sh tudominio.com
 #   -> resultados en out/<fecha>/nemesiis_results.jsonl y nemesiis_summary.txt
-#   -> si un host da rechazo uniforme en las 66 variantes, confirma que no es un WAF:
-#        python deep_check.py <host> 443 https --waf
+
+# 2b) NemesIIS DEFINITIVO en un solo host (las 66 variantes, sin parar) + evasion de WAF
+python deep_check.py <host> 443 https            # chequeo normal, completo
+python deep_check.py <host> 443 https --waf      # si el normal da rechazo uniforme en las 66,
+                                                   # esto distingue "parchado de verdad" de
+                                                   # "un WAF bloqueando por el string 'WinSxS'"
 
 # 3) IIS2Bleed contra cada host IIS que encontró el paso 2 (requiere HTTP/2)
 while read -r host; do
