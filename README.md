@@ -6,6 +6,38 @@
 
 > ⚠️ **Solo para pruebas autorizadas.** Úsalo únicamente contra activos que tengas permiso explícito de evaluar.
 
+## Escaneo completo, de una sola vez
+
+Instala todo y corre las dos CVEs contra un dominio entero (descubrimiento + huella + NemesIIS +
+IIS2Bleed), en un solo bloque:
+
+```bash
+# 1) instalar dependencias
+pip install h2                                              # para iis2bleed_check.py
+# subfinder (descubrimiento de subdominios), si no lo tienes ya en tools/bin:
+#   https://github.com/projectdiscovery/subfinder/releases  -> descomprimir en bin/
+
+# 2) descubrir subdominios, identificar los que son IIS/ASP.NET, y correr NemesIIS en cada uno
+./iis_discover.sh tudominio.com
+#   -> resultados en out/<fecha>/nemesiis_results.jsonl y nemesiis_summary.txt
+#   -> si un host da rechazo uniforme en las 66 variantes, confirma que no es un WAF:
+#        python deep_check.py <host> 443 https --waf
+
+# 3) IIS2Bleed contra cada host IIS que encontró el paso 2 (requiere HTTP/2)
+while read -r host; do
+  python iis2bleed_check.py "https://$host" --insecure --repeat 20
+done < out/<fecha>/iis_targets.txt
+
+# 4) si algo sale VULNERABLE, reproducelo a mano y guarda la evidencia
+curl -sk --http1.1 --path-as-is -D - -o /dev/null '<URL que imprimio el paso 2 o 3>'
+
+# 5) reglas para el SOC (Sigma + YARA), ya probadas: ver detection/
+```
+
+Para un solo host en vez de un dominio entero, salta el paso 1 de descubrimiento y usa
+directamente `deep_check.py` / `curl_check.sh` (NemesIIS) e `iis2bleed_check.py` (IIS2Bleed) —
+ver "Uso" más abajo.
+
 ## ¿Qué hace y qué NO hace?
 
 | Hace | No hace |
