@@ -160,7 +160,16 @@ en busca de secretos — solo calcula su huella SHA-256 como evidencia de que la
 python iis2bleed_check.py https://host/ --probe              # solo verifica que el host hable HTTP/2
 python iis2bleed_check.py https://host/ --verbose            # un chequeo del oraculo
 python iis2bleed_check.py https://host/ --repeat 30           # 30 intentos INDEPENDIENTES, con tasa de acierto
+python iis2bleed_check.py https://host/owa/ --repeat 20 \
+    --vehicle /owa/auth/15.1.2507/themes/resources/favicon.ico  # vehiculo a mano (ver abajo)
 ```
+
+**OWA/ECP (Exchange) no exponen ningun candidato generico:** sus recursos estaticos viven bajo
+`/owa/auth/<build exacto>/...`, no en la raiz. Saca el build real de la cabecera `X-OWA-Version`
+(la trae el redirect de `/owa/`) o de un `href`/`src` dentro de `/owa/auth/logon.aspx`, y pasalo
+con `--vehicle /owa/auth/<build>/themes/resources/favicon.ico`. **En Git Bash (Windows)**, antepon
+`MSYS_NO_PATHCONV=1` al comando o MSYS convierte esa ruta en una ruta de Windows
+(`C:/Program Files/Git/owa/...`) y el chequeo falla en silencio con "sin vehiculo".
 
 **Importante: el bug es una condición de carrera en el kernel de `http.sys`, no determinística.** En la
 validación real que motivó esto, dos hosts confirmados vulnerables dieron solo 2/33 y 1/33 en intentos

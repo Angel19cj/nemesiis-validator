@@ -137,6 +137,17 @@ def parse_multipart(body, content_type):
 def sha256(b): return hashlib.sha256(b).hexdigest()
 
 
+def get_vehicle(cli, path, verbose):
+    """Como find_vehicle pero para una ruta fijada a mano (--vehicle), p. ej. un
+    recurso estatico de OWA/ECP bajo su build exacto (/owa/auth/<version>/...)."""
+    st, hdr, body = cli.request(path)
+    if st == 200 and MIN_VEHICLE <= len(body) <= MAX_VEHICLE:
+        if verbose: print(f"  vehiculo elegido: {path} ({len(body)} bytes)")
+        return path, body
+    if verbose: print(f"  {path}: status={st} size={len(body) if st==200 else '-'} (fuera de rango 4KB-256KB o no 200)")
+    return None, None
+
+
 def find_vehicle(cli, verbose):
     for path in VEHICLES:
         try:
@@ -223,6 +234,11 @@ def main():
     ap.add_argument("--insecure", action="store_true")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--timeout", type=float, default=12.0)
+    ap.add_argument("--vehicle", metavar="PATH",
+                     help="ruta de un archivo estatico publico conocido (4KB-256KB), en vez de "
+                          "buscar entre los candidatos genericos. Util en OWA/ECP, donde los "
+                          "recursos estaticos viven bajo /owa/auth/<build exacto>/... -- saca el "
+                          "build real de la cabecera X-OWA-Version o de un href en logon.aspx.")
     ap.add_argument("--repeat", type=int, default=1,
                      help="intentos INDEPENDIENTES (conexion nueva cada vez) para medir la tasa de acierto. "
                           "El bug es una condicion de carrera en http.sys: no se dispara en el 100%% de las "
@@ -241,7 +257,7 @@ def main():
                 cli = H2Client(host, port, tls, a.timeout, a.insecure)
             except H2Error as e:
                 print(f"intento {i}/{a.repeat}: NO APLICA ({e})"); continue
-            vehicle, body = find_vehicle(cli, False)
+            vehicle, body = (get_vehicle(cli, a.vehicle, False) if a.vehicle else find_vehicle(cli, False))
             if not vehicle:
                 print(f"intento {i}/{a.repeat}: sin vehiculo"); cli.close(); continue
             confirmed, ev = check_oracle(cli, vehicle, body, False)
@@ -268,7 +284,7 @@ def main():
     if a.probe:
         cli.close(); sys.exit(0)
 
-    vehicle, body = find_vehicle(cli, a.verbose)
+    vehicle, body = (get_vehicle(cli, a.vehicle, a.verbose) if a.vehicle else find_vehicle(cli, a.verbose))
     if not vehicle:
         print("NO SE PUDO PROBAR: no se encontro un archivo estatico publico (4KB-256KB) para usar como vehiculo")
         cli.close(); sys.exit(2)
